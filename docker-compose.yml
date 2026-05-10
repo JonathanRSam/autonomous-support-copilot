@@ -1,0 +1,42 @@
+version: "3.9"
+
+services:
+  # ── FastAPI Backend ──────────────────────────────────────────
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - SECRET_KEY=${SECRET_KEY:-dev-secret-key-change-in-prod}
+      - DATABASE_URL=sqlite:////app/data/support_copilot.db
+      - CHROMA_PERSIST_DIR=/app/data/chroma_db
+      - ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000
+      - DEBUG=true
+    volumes:
+      # Persist DB and ChromaDB between container restarts
+      - copilot_data:/app/data
+      # Hot reload during development (mount source)
+      - ./backend:/app
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+  # ── React Frontend (dev server) ──────────────────────────────
+  frontend:
+    image: node:20-slim
+    working_dir: /app
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_URL=http://localhost:8000
+      - VITE_DEFAULT_COMPANY_ID=1
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    depends_on:
+      - backend
+
+volumes:
+  copilot_data:
